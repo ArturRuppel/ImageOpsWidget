@@ -1,0 +1,26 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "image-ops-widget"
+version = "0.1.0"
+description = "General-purpose image operations napari plugin"
+requires-python = ">=3.9"
+dependencies = [
+    "napari[all]>=0.4.18",
+    "qtpy>=2.3.0",
+    "numpy",
+    "opencv-python",
+    "scipy",
+    "scikit-image",
+]
+
+[project.entry-points."napari.manifest"]
+image-ops-widget = "image_ops_widget:napari.yaml"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/image_ops_widget"]
+
+[tool.hatch.build.targets.wheel.shared-data]
+"src/image_ops_widget/napari.yaml" = "image_ops_widget/napari.yaml"

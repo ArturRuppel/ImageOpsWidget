@@ -1,0 +1,11 @@
+name: image-ops-widget
+display_name: Image Ops
+contributions:
+  commands:
+    - id: image-ops-widget.image_ops
+      title: "Image Ops"
+      python_name: image_ops_widget:ImageOpsWidget
+  widgets:
+    - command: image-ops-widget.image_ops
+      display_name: "Image Ops"
+      autogenerate: false
