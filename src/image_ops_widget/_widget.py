@@ -1,6 +1,4 @@
 """Main ImageOpsWidget napari dock widget."""
-from __future__ import annotations
-
 import numpy as np
 import napari
 from qtpy.QtCore import Qt, QTimer
