@@ -1,9 +1,8 @@
 """Main ImageOpsWidget napari dock widget."""
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
-
 import numpy as np
+import napari
 from qtpy.QtCore import Qt, QTimer
 from qtpy.QtWidgets import (
     QComboBox,
@@ -24,9 +23,6 @@ from napari.qt.threading import thread_worker
 from ._ops import GROUPS, OPS, OpDef, apply_op_with_progress
 from ._params import build_param_row, read_params
 from ._warning import warn_mutation, warn_shape_change
-
-if TYPE_CHECKING:
-    import napari
 
 
 # ── Axes widget ────────────────────────────────────────────────────────────
@@ -182,7 +178,7 @@ class ImageOpsWidget(QWidget):
     - Apply to Stack: iterates over non-spatial axes and mutates the layer in-place.
     """
 
-    def __init__(self, viewer: "napari.Viewer") -> None:
+    def __init__(self, viewer: napari.Viewer) -> None:
         super().__init__()
         self.viewer = viewer
         self._preview_layer = None
