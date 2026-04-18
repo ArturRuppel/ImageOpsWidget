@@ -115,12 +115,61 @@ def fill_holes(arr: np.ndarray) -> np.ndarray:
     return ndi.binary_fill_holes(arr.astype(bool)).astype(arr.dtype)
 
 
-def smooth_boundary(arr: np.ndarray, *, sigma: float = 1.0) -> np.ndarray:
-    """Gaussian blur followed by integer rounding — smooths label/mask boundaries."""
-    import cv2
-    orig = arr.dtype
-    out = cv2.GaussianBlur(_f32(arr), (0, 0), float(sigma))
-    return np.round(out).astype(orig) if np.issubdtype(orig, np.integer) else out.astype(orig)
+def _smooth_contour_spline(contour: np.ndarray, smoothness: float) -> np.ndarray:
+    from scipy.interpolate import UnivariateSpline
+    if len(contour) < 4:
+        return contour
+    contour_closed = np.vstack([contour, contour[0:1]])
+    t = np.arange(len(contour_closed))
+    try:
+        s_val = smoothness * len(contour) ** 2
+        k = min(3, len(contour_closed) - 1)
+        spl_row = UnivariateSpline(t, contour_closed[:, 0], s=s_val, k=k)
+        spl_col = UnivariateSpline(t, contour_closed[:, 1], s=s_val, k=k)
+        t_smooth = np.linspace(0, len(contour) - 1, len(contour) * 2)
+        return np.column_stack([spl_row(t_smooth), spl_col(t_smooth)])
+    except Exception:
+        return contour
+
+
+def smooth_boundary(arr: np.ndarray, *, smoothness: float = 0.5) -> np.ndarray:
+    """Smooth label boundaries via per-label spline contour fitting."""
+    from skimage.measure import find_contours
+    from skimage.draw import polygon
+    H, W = arr.shape[-2], arr.shape[-1]
+    result = np.zeros_like(arr)
+    for label_id in np.unique(arr):
+        if label_id == 0:
+            continue
+        mask = (arr == label_id).astype(np.uint8)
+        contours = find_contours(mask, level=0.5)
+        if not contours:
+            result[arr == label_id] = label_id
+            continue
+        contour = contours[0]
+        if len(contour) > 3:
+            smoothed = _smooth_contour_spline(contour, smoothness=float(smoothness))
+            try:
+                rows = np.clip(smoothed[:, 0].astype(int), 0, H - 1)
+                cols = np.clip(smoothed[:, 1].astype(int), 0, W - 1)
+                rr, cc = polygon(rows, cols, shape=(H, W))
+                result[rr, cc] = label_id
+            except Exception:
+                result[arr == label_id] = label_id
+        else:
+            result[arr == label_id] = label_id
+    return result
+
+
+def remove_small_labels(arr: np.ndarray, *, min_area: int = 100) -> np.ndarray:
+    """Zero out labels whose pixel count is below min_area."""
+    ids, counts = np.unique(arr, return_counts=True)
+    small = ids[(ids != 0) & (counts < min_area)]
+    if small.size == 0:
+        return arr
+    result = arr.copy()
+    result[np.isin(arr, small)] = 0
+    return result
 
 
 # ── Filter ops (image) ────────────────────────────────────────────────────
@@ -282,9 +331,13 @@ OPS: dict[str, OpDef] = {
 
     "fill_holes": OpDef("fill_holes", "Fill Holes", "Morphology", "both", [], fill_holes),
 
-    "smooth_boundary": OpDef("smooth_boundary", "Smooth Boundary", "Morphology", "both",
-        [P("sigma", "Sigma", "float", 1.0, 0.1, 20.0, 0.1, decimals=1)],
+    "smooth_boundary": OpDef("smooth_boundary", "Smooth Boundary", "Morphology", "labels",
+        [P("smoothness", "Smoothness", "float", 0.5, 0.0, 1.0, 0.05, decimals=2)],
         smooth_boundary),
+
+    "remove_small_labels": OpDef("remove_small_labels", "Remove Small Labels", "Morphology", "labels",
+        [P("min_area", "Min Area (px)", "int", 100, 1, 1_000_000, 1)],
+        remove_small_labels),
 
     # ── Filters ─────────────────────────────────────────────────────────
     "gaussian_blur": OpDef("gaussian_blur", "Gaussian Blur", "Filters", "image",

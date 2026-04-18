@@ -128,7 +128,12 @@ class FrameSelectorWidget(QWidget):
         self._spins: dict[int, QSpinBox] = {}
         self._lay = lay
 
-    def set_axes(self, shape: tuple[int, ...], spatial: list[int]) -> None:
+    def set_axes(
+        self,
+        shape: tuple[int, ...],
+        spatial: list[int],
+        current_step: tuple[int, ...] | None = None,
+    ) -> None:
         for spin in self._spins.values():
             self._lay.removeWidget(spin)
             spin.deleteLater()
@@ -153,6 +158,8 @@ class FrameSelectorWidget(QWidget):
             spin = QSpinBox()
             spin.setRange(0, shape[ax] - 1)
             spin.setFixedWidth(52)
+            if current_step is not None and ax < len(current_step):
+                spin.setValue(int(np.clip(current_step[ax], 0, shape[ax] - 1)))
             self._lay.addWidget(spin)
             self._spins[ax] = spin
 
@@ -191,6 +198,7 @@ class ImageOpsWidget(QWidget):
         self._build_ui()
 
         viewer.layers.selection.events.changed.connect(self._on_selection_changed)
+        viewer.dims.events.current_step.connect(self._on_dims_step_changed)
         self._on_selection_changed()
 
     # ── UI construction ────────────────────────────────────────────────────
@@ -288,9 +296,21 @@ class ImageOpsWidget(QWidget):
         self._layer_label.setText(f"{kind}: '{layer.name}'   {shape}   {layer.data.dtype}")
 
         self._axes_widget.set_shape(shape)
-        self._frame_selector.set_axes(shape, self._axes_widget.spatial_axes)
+        self._frame_selector.set_axes(
+            shape,
+            self._axes_widget.spatial_axes,
+            current_step=tuple(self.viewer.dims.current_step),
+        )
         # Refresh op list — some ops are image-only
         self._on_group_changed(self._group_combo.currentText())
+
+    def _on_dims_step_changed(self, *_) -> None:
+        step = tuple(self.viewer.dims.current_step)
+        for ax, spin in self._frame_selector._spins.items():
+            if ax < len(step):
+                spin.blockSignals(True)
+                spin.setValue(int(np.clip(step[ax], spin.minimum(), spin.maximum())))
+                spin.blockSignals(False)
 
     def _active_layer(self):
         import napari.layers
@@ -325,6 +345,7 @@ class ImageOpsWidget(QWidget):
         op = self._current_op()
         if op:
             self._rebuild_params(op)
+            self._debounce.start()
 
     def _current_op(self) -> OpDef | None:
         key = self._op_combo.currentData()
